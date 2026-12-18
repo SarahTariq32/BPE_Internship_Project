@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "projects": {"portal": {"projectType":"application","root":"","sourceRoot":"src",
+    "architect":{"build":{"builder":"@angular/build:application","options":{
+      "browser":"src/main.ts","index":"src/index.html","tsConfig":"tsconfig.json",
+      "outputPath":{"base":"../server/wwwroot","browser":""},"styles":["src/styles.css"],
+      "budgets":[{"type":"initial","maximumWarning":"700kb","maximumError":"1mb"}]
+    }}}}}
+}

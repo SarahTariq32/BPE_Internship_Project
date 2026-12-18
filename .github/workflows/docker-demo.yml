@@ -1,0 +1,45 @@
+name: Docker demo acceptance
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      BPE_SMOKE_COMPOSE_PROJECT: bpe-ci-${{ github.run_id }}-${{ github.run_attempt }}
+      BPE_BROWSER_CHANNEL: chromium
+      REMINDER_POLL_SECONDS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install test tooling
+        run: |
+          npm install --global pnpm@11.25.0
+          pnpm -C tests install --frozen-lockfile
+          pnpm -C tests exec playwright-core install --with-deps chromium
+      - name: Start the isolated demo
+        run: |
+          sh docker/initialize.sh
+          docker compose -p "$BPE_SMOKE_COMPOSE_PROJECT" up --build --wait --wait-timeout 200
+      - name: Exercise both routes against SQL Server and Chromium
+        run: |
+          demo_password="$(sed -n 's/^DEMO_PASSWORD=//p' .env)"
+          echo "::add-mask::$demo_password"
+          export Demo__Password="$demo_password"
+          python3 tests/smoke.py https://localhost:7448
+          node tests/browser-smoke.mjs https://localhost:7448
+          docker compose -p "$BPE_SMOKE_COMPOSE_PROJECT" restart portal
+          docker compose -p "$BPE_SMOKE_COMPOSE_PROJECT" up --wait --wait-timeout 90
+          python3 tests/smoke.py https://localhost:7448 restart
+      - name: Remove the isolated test stack
+        if: always()
+        run: |
+          if [ -f .env ]; then
+            docker compose -p "$BPE_SMOKE_COMPOSE_PROJECT" down --volumes
+          fi
