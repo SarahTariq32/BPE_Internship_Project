@@ -24,14 +24,31 @@ public static class Endpoints
         auth.MapPost("/register", async (Credentials credentials, IValidator<Credentials> validator,
             UserManager<IdentityUser> users, PortalDb db, CancellationToken ct) =>
         {
+            credentials = credentials with { Email = credentials.Email?.Trim() ?? "" };
             var validation = await validator.ValidateAsync(credentials, ct);
             if (!validation.IsValid) return Results.ValidationProblem(validation.ToDictionary());
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             var user = new IdentityUser { UserName = credentials.Email.Trim(), Email = credentials.Email.Trim() };
             var created = await users.CreateAsync(user, credentials.Password);
             if (!created.Succeeded)
-                return Results.ValidationProblem(new Dictionary<string, string[]>
-                { ["account"] = ["Registration failed. Use an available email and a password with a mix of letters, numbers and symbols."] });
+            {
+                var errors = created.Errors.Select(error => error.Code switch
+                    {
+                        nameof(IdentityErrorDescriber.PasswordTooShort) =>
+                            $"Use at least {users.Options.Password.RequiredLength} characters.",
+                        nameof(IdentityErrorDescriber.PasswordRequiresUpper) => "Add an uppercase letter.",
+                        nameof(IdentityErrorDescriber.PasswordRequiresLower) => "Add a lowercase letter.",
+                        nameof(IdentityErrorDescriber.PasswordRequiresDigit) => "Add a number.",
+                        nameof(IdentityErrorDescriber.PasswordRequiresNonAlphanumeric) => "Add a symbol such as !.",
+                        _ => null
+                    }).OfType<string>().ToArray();
+                return errors.Length > 0
+                    ? Results.ValidationProblem(new Dictionary<string, string[]> { ["password"] = errors })
+                    : Results.ValidationProblem(new Dictionary<string, string[]>
+                    {
+                        ["account"] = ["Could not create this account. If you already registered with this email, use Sign in."]
+                    });
+            }
             var assigned = await users.AddToRoleAsync(user, Roles.Applicant);
             if (!assigned.Succeeded) throw new InvalidOperationException("Applicant role is unavailable.");
             await tx.CommitAsync(ct);
@@ -40,6 +57,7 @@ public static class Endpoints
         auth.MapPost("/login", async (Credentials credentials, SignInManager<IdentityUser> signIn,
             IValidator<Credentials> validator, CancellationToken ct) =>
         {
+            credentials = credentials with { Email = credentials.Email?.Trim() ?? "" };
             var validation = await validator.ValidateAsync(credentials, ct);
             if (!validation.IsValid) return Results.ValidationProblem(validation.ToDictionary());
             var result = await signIn.PasswordSignInAsync(credentials.Email.Trim(), credentials.Password, false, true);

@@ -114,7 +114,15 @@ def submit(opening_id, upload=True, submission_id=None, status=201, degree="Comp
 
 hr, manager, panel, authority = [Session(role) for role in ["HR", "HiringManager", "EvaluationPanel", "ApprovingAuthority"]]
 candidate = Session(email="candidate@internship.example")
-outsider = Session(email="other@internship.example")
+outsider = Session(email="  other+review@internship.example  ")
+signup = Session()
+weak = signup.call("/auth/register", {"email": "new@internship.example", "password": "weak"}, 400)
+assert "Add an uppercase letter." in weak["errors"]["password"]
+assert "Add a number." in weak["errors"]["password"]
+assert "Add a symbol such as !." in weak["errors"]["password"]
+duplicate = signup.call("/auth/register", {"email": "candidate@internship.example", "password": PASSWORD}, 400)
+assert "use Sign in" in duplicate["errors"]["account"][0]
+print("PASS registration trims email whitespace and explains password failures and existing-account recovery")
 staff = manager.call("/opportunities/assignments")
 
 

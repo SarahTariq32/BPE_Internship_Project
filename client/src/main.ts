@@ -4,7 +4,7 @@ import { Component, DestroyRef, Injectable, Input, inject, provideAppInitializer
 import { bootstrapApplication } from '@angular/platform-browser';
 import { ActivatedRoute, CanActivateFn, Router, RouterLink, RouterLinkActive, RouterOutlet, provideRouter } from '@angular/router';
 import { DatePipe } from '@angular/common';
-import { FormBuilder, FormControl, FormRecord, ReactiveFormsModule, Validators } from '@angular/forms';
+import { AbstractControl, FormBuilder, FormControl, FormRecord, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Api, safeErrors } from './api';
 import { Assignment, CaseDetail, Message, Opening, Queue } from './models';
 
@@ -85,10 +85,17 @@ class App {
 class Login {
   page = inject(Page);
   register = signal(false);
-  form = inject(FormBuilder).nonNullable.group({email: ['', [Validators.required, Validators.email]], password: ['', Validators.required]});
+  form = inject(FormBuilder).nonNullable.group({
+    email: ['', (control: AbstractControl<string>) => {
+      const email = control.value.trim();
+      if (!email) return {required: true};
+      return Validators.email(new FormControl(email, {nonNullable: true}));
+    }],
+    password: ['', Validators.required]
+  });
   submit() { return this.page.run(async () => {
     const {email, password} = this.form.getRawValue();
-    await this.page.api.login(email, password, this.register());
+    await this.page.api.login(email.trim(), password, this.register());
     await this.page.router.navigateByUrl(this.page.api.user()?.role === 'Applicant' ? '/openings' : '/queue');
   }); }
 }
